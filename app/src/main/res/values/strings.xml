@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">screenshot_detector</string>
+    <string name="title_activity_main">screenshot_detector Host</string>
+</resources>
