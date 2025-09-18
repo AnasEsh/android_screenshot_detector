@@ -10,8 +10,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
+import androidx.activity.result.ActivityResultCaller
 import androidx.activity.result.ActivityResultLauncher
-import androidx.core.app.ActivityCompat
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
@@ -24,24 +26,27 @@ class ScreenshotsObserver(
 ) : ContentObserver(
     Handler(Looper.getMainLooper())
 ) {
+
+
+    companion object {
+
+        private val imagesUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+
+        val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            Manifest.permission.READ_MEDIA_IMAGES
+        else Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
     private val urisToCheck = mutableListOf<Uri>()
-    private val imagesUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-    private val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        Manifest.permission.READ_MEDIA_IMAGES
-    else Manifest.permission.READ_EXTERNAL_STORAGE;
+
     private var permissionGranted = false;
     private var registered = false;
     private var notificationJob: Job? = null;
     private var permissionRequestLauncher: ActivityResultLauncher<String>? = null;
-    private fun checkPermissions(permissionRequestLauncher: ActivityResultLauncher<String>) {
-        if (ActivityCompat.checkSelfPermission(
-                context.applicationContext,
-                requiredPermission
-            ) != PackageManager.PERMISSION_GRANTED
-        )
-            return requestNecessaryPermissions(permissionRequestLauncher);
-        permissionGranted = true;
-        registerSelf()
+    private fun updatePermissionFlag() {
+        permissionGranted = permissionGranted ||
+                context.checkSelfPermission(requiredPermission) == PackageManager.PERMISSION_GRANTED
+        Log.d("Observer", "is granted ${permissionGranted}")
     }
 
     private fun registerSelf() {
@@ -51,32 +56,28 @@ class ScreenshotsObserver(
         context.contentResolver.registerContentObserver(imagesUri, true, this);
     }
 
-    private fun requestNecessaryPermissions(permissionRequestLauncher: ActivityResultLauncher<String>) {
-        permissionRequestLauncher.launch(requiredPermission)
-    }
-
     override fun onChange(selfChange: Boolean, uri: Uri?) {
         super.onChange(selfChange, uri)
-        if (!permissionGranted)
-            uri?.let {
-                urisToCheck.add(uri)
+        uri?.let {
+            if (!permissionGranted) {
+                urisToCheck.add(it)
                 permissionRequestLauncher?.launch(requiredPermission)
-            }
-        else
-            uri?.let { checkLatestChange(it); }
+            } else
+                checkIfUriIsValidThenFire(it);
+        }
     }
 
-    private fun checkLatestChange(changedUri: Uri) {
+    private fun checkIfUriIsValidThenFire(changedUri: Uri) {
 
         if (!changedUri.toString().contains(imagesUri.toString())) return;
-        val query = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?";
-
+        // return notify(changedUri)
+        val queryStr = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?";
         context.contentResolver.query(
             imagesUri,
-            arrayOf(MediaStore.Images.ImageColumns.DATE_TAKEN, MediaStore.Images.ImageColumns._ID),
-            query,
-            arrayOf("%Screenshots%"),
-            "${MediaStore.Images.Media.DATE_TAKEN} DESC"
+            arrayOf(MediaStore.Images.ImageColumns.DATE_ADDED, MediaStore.Images.ImageColumns._ID),
+            queryStr,
+            arrayOf("%Screenshot%"),
+            "${MediaStore.Images.Media.DATE_ADDED} DESC"
         ).use {
             if (it != null && it.moveToFirst()) {
                 val idColumnIndex = it.getColumnIndexOrThrow(MediaStore.Images.ImageColumns._ID);
@@ -86,16 +87,37 @@ class ScreenshotsObserver(
         }
     }
 
-    fun onPermissionResultReceived(granted: Boolean): Unit {
+    private fun onPermissionResultReceived(granted: Boolean): Unit {
         permissionGranted = granted;
         if (granted)
-            urisToCheck.forEach { checkLatestChange(it) }
+            urisToCheck.forEach { checkIfUriIsValidThenFire(it) }
     }
 
-    fun start(permissionRequestLauncher: ActivityResultLauncher<String>) {
-        this.permissionRequestLauncher = permissionRequestLauncher;
+    fun start() {
+        updatePermissionFlag()
+        if (permissionGranted)
+            registerSelf()
+    }
+
+    fun start(permissionCaller: ActivityResultCaller) {
+        updatePermissionFlag()
+        if (!permissionGranted) {
+            _requestPermissions(permissionCaller)
+            return;
+        }
         registerSelf()
     }
+
+    private fun _requestPermissions(permissionCaller: ActivityResultCaller?) {
+        if (permissionCaller != null && permissionRequestLauncher == null) {
+            permissionRequestLauncher = permissionCaller.registerForActivityResult(
+                ActivityResultContracts.RequestPermission(),
+                ::onPermissionResultReceived
+            )
+        }
+        permissionRequestLauncher?.launch(requiredPermission)
+    }
+
 
     fun stop() {
         if (!registered) return;
@@ -104,8 +126,11 @@ class ScreenshotsObserver(
         registered = false;
     }
 
+    @Synchronized
     private fun notify(uri: Uri) {
+        // cancel the last notification job
         notificationJob?.cancel();
+        // create new job
         notificationJob = lifecycleOwner.lifecycleScope.launch {
             delay(450)
             if (isActive) {
