@@ -1,4 +1,9 @@
 package com.anasesh.screenshot_detector_host
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.Intent.ACTION_VIEW
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -18,15 +23,16 @@ import com.anasesh.screenshot_detector.ScreenshotsObserver
 import com.anasesh.screenshot_detector_host.ui.theme.screenshot_detectorTemplateTheme
 
 
-class MainActivity : ComponentActivity(), ScreenshotsListener{
+class MainActivity : ComponentActivity(), ScreenshotsListener {
     val observer by lazy {
-        ScreenshotsObserver(this,this,this)
+        ScreenshotsObserver(this, this, this)
     }
 
     override fun onStart() {
         super.onStart()
-//        observer.start(ActivityResultLauncher<>)
+        observer.start(this)
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -43,7 +49,9 @@ class MainActivity : ComponentActivity(), ScreenshotsListener{
     }
 
     override fun onScreenshotAdded(uri: Uri) {
-       Log.i(this::class.java.name,"Sc detected $uri")
+        Log.i(this::class.java.name, "Sc detected $uri")
+        val viewImageIntent = Intent(ACTION_VIEW, uri)
+        startActivity(viewImageIntent)
     }
 
 }

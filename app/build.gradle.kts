@@ -10,7 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.anasesh.screenshot_detector_host"
         minSdk = 24
-        targetSdk = 31
+        targetSdk = 33
         versionCode = 1
         versionName = "1.0"
 

@@ -1,0 +1,7 @@
+<paths>
+    <files-path name="qrcode" path="qrcode/"/>
+    <external-path
+        name="external_downloads"
+        path="Download/" />
+    <cache-path name="cache_files" path="." />
+</paths>
