@@ -1,91 +1,274 @@
-# Android Library Template
+# Screenshot Detector Android Library
 
-A template project for quickly creating Android libraries with a test app.
+A lightweight Android library that detects when users take screenshots on their device and provides a callback with the screenshot URI.
 
-## Quick Setup
+## ⚠️ Important Requirements
 
-This template includes automation scripts to quickly set up your library with custom namespace and name.
+**Your project MUST use `targetSdk 33` and above** to use this library. This is required for proper permission handling and MediaStore access.
 
-### Usage
+## Features
 
-**Linux/macOS:**
-```bash
-./setup_library.sh <namespace> <library_name>
+- 🔍 **Automatic Screenshot Detection**: Monitors MediaStore for new screenshots
+- 🔐 **Permission Handling**: Automatically requests required permissions
+- 🎯 **Lifecycle Aware**: Properly manages resources based on Activity/Fragment lifecycle
+- 🚀 **Easy Integration**: Simple API with minimal setup required
+- 📱 **Android 7+ Support**: Works on Android API 24+ (Android 7.0)
+
+## Installation
+
+### Add JitPack repository
+
+Add JitPack to your project's `build.gradle.kts` (project level):
+
+```kotlin
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+    }
+}
 ```
 
-**Windows:**
-```batch
-setup_library.bat <namespace> <library_name>
+Or if you're using the new `settings.gradle.kts` approach:
+
+```kotlin
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+    }
+}
 ```
 
-### Examples
+### Add to your project
 
-```bash
-# Create a utility library
-./setup_library.sh com.mycompany.utils MyUtilsLibrary
+Add the library to your app's `build.gradle.kts`:
 
-# Create a UI components library  
-./setup_library.sh com.github.johndoe UiComponents
-
-# Create a networking library
-./setup_library.sh com.company.networking NetworkHelper
+```kotlin
+dependencies {
+    implementation("com.github.AnasEsh:android_screenshot_detector:1.0.0")
+}
 ```
 
-### What the script does
+### Required Configuration
 
-1. **Updates namespaces and package names** in all build files
-2. **Renames directories** to match new package structure
-3. **Updates Kotlin/Java source files** with new package declarations and imports
-4. **Updates AndroidManifest.xml** files with new package names
-5. **Updates app title and strings** to reflect new library name
-6. **Updates publishing configuration** with new group ID
-7. **Renames library module** from `YourLibrary` to your custom name
+**Important**: Your app must target Android API 33 or higher:
 
-### After setup
-
-Once the script completes, you can:
-
-1. **Start developing your library** in the `YourLibraryName/` directory
-2. **Test your library** using the test app in the `app/` directory
-3. **Publish locally** with: `./gradlew :YourLibraryName:publishToMavenLocal`
-4. **Build and run** the test app to verify everything works
-
-### Project Structure
-
-```
-your-library-template/
-├── app/                          # Test app for your library
-│   ├── src/main/java/            # Test app source code
-│   └── build.gradle.kts          # Test app build configuration
-├── YourLibraryName/              # Your library module (renamed by script)
-│   ├── src/main/java/            # Library source code
-│   └── build.gradle.kts          # Library build and publishing config
-├── setup_library.sh              # Setup script for Linux/macOS
-├── setup_library.bat             # Setup script for Windows
-└── settings.gradle.kts           # Project settings
+```kotlin
+android {
+    compileSdk = 34
+    
+    defaultConfig {
+        targetSdk = 33  // Required!
+        // ... other config
+    }
+}
 ```
 
-### Requirements
+## Usage
 
-- **namespace**: Valid Java package name (e.g., `com.company.libs`)
-- **library_name**: Valid class name in PascalCase (e.g., `MyLibrary`)
+### 1. Implement ScreenshotsListener
 
-### Publishing
+Create a class that implements the `ScreenshotsListener` interface:
 
-The template includes Maven publishing configuration. After setup:
+```kotlin
+class MyActivity : ComponentActivity(), ScreenshotsListener {
+    
+    override fun onScreenshotAdded(uri: Uri) {
+        // Handle screenshot detection
+        Log.d("Screenshot", "Screenshot detected: $uri")
+        
+        // Example: Open the screenshot
+        val intent = Intent(ACTION_VIEW, uri)
+        startActivity(intent)
+    }
+}
+```
 
-1. **Local publishing**: `./gradlew :YourLibraryName:publishToMavenLocal`
-2. **Customize publishing** in `YourLibraryName/build.gradle.kts` for remote repositories
+### 2. Create and Configure ScreenshotsObserver
 
-### Customization
+```kotlin
+class MyActivity : ComponentActivity(), ScreenshotsListener {
+    
+    private val screenshotsObserver by lazy {
+        ScreenshotsObserver(
+            context = this,
+            lifecycleOwner = this,
+            screenshotsListener = this
+        )
+    }
+    
+    override fun onStart() {
+        super.onStart()
+        // Start observing with automatic permission handling
+        screenshotsObserver.start(this)
+    }
+    
+    override fun onStop() {
+        super.onStop()
+        // Important: Always stop the observer to prevent memory leaks
+        screenshotsObserver.stop()
+    }
+}
+```
 
-You can modify the template by:
+### 3. Alternative: Manual Permission Handling
 
-1. **Adding dependencies** to `gradle/libs.versions.toml`
-2. **Updating build configuration** in the library's `build.gradle.kts`
-3. **Modifying the test app** to showcase your library features
-4. **Adding proguard rules** in `consumer-rules.pro` if needed
+If you prefer to handle permissions manually:
+
+```kotlin
+class MyActivity : ComponentActivity(), ScreenshotsListener {
+    
+    private val screenshotsObserver by lazy {
+        ScreenshotsObserver(
+            context = this,
+            lifecycleOwner = this,
+            screenshotsListener = this
+        )
+    }
+    
+    override fun onStart() {
+        super.onStart()
+        // Check if permission is already granted
+        if (hasRequiredPermission()) {
+            screenshotsObserver.start()
+        } else {
+            // Request permission manually
+            requestPermission()
+        }
+    }
+    
+    private fun hasRequiredPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Manifest.permission.READ_MEDIA_IMAGES
+            } else {
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+}
+```
+
+## API Reference
+
+### ScreenshotsObserver
+
+#### Constructor
+```kotlin
+ScreenshotsObserver(
+    context: Context,
+    lifecycleOwner: LifecycleOwner,
+    screenshotsListener: ScreenshotsListener
+)
+```
+
+#### Methods
+
+##### `start()`
+Starts observing for screenshots. Requires manual permission handling.
+
+```kotlin
+fun start()
+```
+
+##### `start(permissionCaller: ActivityResultCaller)`
+Starts observing with automatic permission handling.
+
+```kotlin
+fun start(permissionCaller: ActivityResultCaller)
+```
+
+##### `stop()`
+Stops observing for screenshots. **Must be called** to prevent memory leaks.
+
+```kotlin
+fun stop()
+```
+
+### ScreenshotsListener
+
+#### `onScreenshotAdded(uri: Uri)`
+Called when a new screenshot is detected.
+
+```kotlin
+fun onScreenshotAdded(uri: Uri)
+```
+
+## Permissions
+
+The library automatically handles the required permissions:
+
+- **Android 13+ (API 33+)**: `READ_MEDIA_IMAGES`
+- **Android 12 and below**: `READ_EXTERNAL_STORAGE`
+
+## How It Works
+
+1. **MediaStore Monitoring**: The library registers a `ContentObserver` to monitor changes in the MediaStore
+2. **Screenshot Detection**: When changes are detected, it queries for images in the Screenshots folder
+3. **Permission Handling**: Automatically requests the appropriate permission based on Android version
+4. **Lifecycle Management**: Properly starts/stops monitoring based on Activity/Fragment lifecycle
+5. **Debounced Notifications**: Uses a 450ms delay to avoid duplicate notifications
+
+## Best Practices
+
+### 1. Always Stop the Observer
+```kotlin
+override fun onStop() {
+    super.onStop()
+    screenshotsObserver.stop() // Prevent memory leaks
+}
+```
+
+### 2. Handle Permissions Gracefully
+```kotlin
+override fun onScreenshotAdded(uri: Uri) {
+    if (hasRequiredPermission()) {
+        // Process screenshot
+    } else {
+        // Handle case where permission was revoked
+    }
+}
+```
+
+### 3. Use Lifecycle-Aware Components
+The observer is designed to work with `LifecycleOwner` (Activity/Fragment) for automatic lifecycle management.
+
+## Troubleshooting
+
+### Permission Denied
+- Ensure your app targets API 33+
+- Check that the required permission is declared in AndroidManifest.xml
+- Verify permission is granted before calling `start()`
+
+### No Screenshot Detection
+- Make sure `start()` is called in `onStart()` or after permission is granted
+- Verify the observer is not stopped prematurely
+- Check that screenshots are being saved to the default Screenshots folder
+
+### Memory Leaks
+- Always call `stop()` in `onStop()` or when the component is destroyed
+- Don't hold references to the observer longer than necessary
+
+## Sample Project
+
+Check the `app/` module for a complete working example that demonstrates:
+- Basic screenshot detection
+- Permission handling
+- Opening detected screenshots
+
+## License
+
+This library is available under the MIT License.
+
+## Contributing
+
+Contributions are welcome! Please feel free to submit a Pull Request.
 
 ---
 
-Happy coding! 🚀
+**Note**: This library only detects screenshots taken using the device's built-in screenshot functionality. It cannot detect screenshots taken by third-party apps or screen recording.
