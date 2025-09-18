@@ -19,6 +19,19 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 
 
+/**
+ * A ContentObserver that monitors the MediaStore for new screenshots and notifies a listener.
+ * 
+ * This class provides two ways to start observing screenshots:
+ * 1. [start()] - Basic start method that requires you to handle permission granting on your own
+ * 2. [start(ActivityResultCaller)] - Convenience method that handles requesting permissions automatically
+ * 
+ * **Important:** You must call [stop()] when the activity stops to prevent memory leaks and unnecessary resource usage.
+ * 
+ * @param context The application context
+ * @param lifecycleOwner The lifecycle owner (typically an Activity or Fragment) for coroutine scope management
+ * @param screenshotsListener The listener that will be notified when a screenshot is detected
+ */
 class ScreenshotsObserver(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
@@ -95,12 +108,32 @@ class ScreenshotsObserver(
             registerSelf()
     }
 
+    /**
+     * Starts observing for screenshots.
+     * 
+     * This method requires you to handle permission granting on your own. If the required permission
+     * is not granted, the observer will not start monitoring for screenshots.
+     * 
+     * Make sure to call [stop()] when the activity stops.
+     */
     fun start() {
         updatePermissionFlag()
         if (permissionGranted)
             registerSelf()
     }
 
+    /**
+     * Starts observing for screenshots with automatic permission handling.
+     * 
+     * This convenience method handles requesting the required permissions automatically.
+     * If permission is not granted, it will launch a permission request dialog.
+     * Once permission is granted, the observer will automatically start monitoring for screenshots.
+     * 
+     * @param permissionCaller The ActivityResultCaller (typically an Activity or Fragment) 
+     *                         that can handle permission requests
+     * 
+     * Make sure to call [stop()] when the activity stops.
+     */
     fun start(permissionCaller: ActivityResultCaller) {
         updatePermissionFlag()
         if (!permissionGranted) {
@@ -121,6 +154,15 @@ class ScreenshotsObserver(
     }
 
 
+    /**
+     * Stops observing for screenshots.
+     * 
+     * **Important:** This method must be called when the activity stops to prevent memory leaks
+     * and unnecessary resource usage. It unregisters the ContentObserver and cancels any pending
+     * notification jobs.
+     * 
+     * Safe to call multiple times - subsequent calls will be ignored if already stopped.
+     */
     fun stop() {
         if (!registered) return;
         notificationJob?.cancel();
