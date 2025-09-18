@@ -31,7 +31,7 @@ class ScreenshotsObserver(
     companion object {
 
         private val imagesUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-
+        private val TAG = ScreenshotsObserver::class.simpleName
         val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
             Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE;
@@ -46,7 +46,7 @@ class ScreenshotsObserver(
     private fun updatePermissionFlag() {
         permissionGranted = permissionGranted ||
                 context.checkSelfPermission(requiredPermission) == PackageManager.PERMISSION_GRANTED
-        Log.d("Observer", "is granted ${permissionGranted}")
+        Log.d(TAG, "is granted ${permissionGranted}")
     }
 
     private fun registerSelf() {
@@ -54,6 +54,7 @@ class ScreenshotsObserver(
             return;
         registered = true;
         context.contentResolver.registerContentObserver(imagesUri, true, this);
+        Log.d(TAG, "Started listening to content changes")
     }
 
     override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -89,8 +90,9 @@ class ScreenshotsObserver(
 
     private fun onPermissionResultReceived(granted: Boolean): Unit {
         permissionGranted = granted;
+        updatePermissionFlag()
         if (granted)
-            urisToCheck.forEach { checkIfUriIsValidThenFire(it) }
+            registerSelf()
     }
 
     fun start() {
